@@ -19,7 +19,7 @@
 | 站点白名单 | 用户在 popup 中添加/删除域名（如 `https://your-domain.com/*`），拒绝 `<all_urls>` 全站通配 |
 | 验证码来源 | 自定义 HTTP 接口（GET/POST）、邮箱/短信转发 Webhook、手动输入 |
 | 响应解析 | 支持点分字段路径（`code`、`data.code`、`data.codes.0`），留空时自动识别常见字段；超时与重试可配 |
-| 一次性验证码保护 | 后台缓存最近一次结果（默认 60 秒），避免自动触发或 iframe 重复消费同一个验证码 |
+| 一次性验证码保护 | 后台按站点来源隔离缓存最近一次结果（默认 60 秒），避免自动触发或 iframe 重复消费同一个验证码 |
 | 输入框定位 | 按 `autocomplete="one-time-code"`、`name`/`id`/`placeholder`/`type`/`maxlength`/关联 label 等特征打分，可手动覆盖 CSS 选择器 |
 | 框架兼容 | 使用 `HTMLInputElement.prototype` 原生 value setter，派发 `input`、`change`、`keyup` 事件 |
 | 触发方式 | 手动点击按钮 / 页面出现验证码输入框时自动触发，可切换 |
@@ -41,6 +41,8 @@
 ├── icons/                    # icon16.png / icon48.png / icon128.png / icon.svg
 ├── tools/generate_icons.py   # 纯标准库图标生成器（可复现图标）
 ├── tests/validate.mjs        # 清单 / 语法 / 工具函数校验脚本
+├── tests/cloud-audit.mjs     # 模拟 Chrome MV3 的行为级测试
+├── .github/workflows/validate.yml # 云端 CI 自动校验
 └── README.md
 ```
 
@@ -131,7 +133,7 @@ globalThis.OtpOcrAdapter.register('my-local-ocr', {
 ## 权限与隐私说明
 
 - `manifest.json` 中 `permissions` 仅包含 `storage`、`activeTab`、`tabs`；`host_permissions` 为空。
-- 使用 `optional_host_permissions` 配合 `chrome.permissions.request`，**仅在点击「保存并授权」时按需申请配置中实际涉及的域名权限**，不做全站授权。
+- 使用 `optional_host_permissions` 配合 `chrome.permissions.request`，**仅在点击「保存并授权」时按需申请取码接口域名权限**，不做全站授权；白名单站点不额外申请 host 权限。
 - 日志只记录状态、时长、命中的输入框特征与错误原因，**不记录验证码明文、密码或 Cookie**。
 - 最近日志、配置与验证码缓存均保存在 `chrome.storage.local`，不上传、不同步。
 
