@@ -156,8 +156,8 @@ importScripts('config.js');
   }
 
   /** 后台白名单闸门：标签页顶层 URL 必须命中白名单，iframe 还需满足子框架规则 */
-  function verifyAllowed(sender, frameUrl, config) {
-    const tabUrl = sender && sender.tab && sender.tab.url;
+  function verifyAllowed(sender, frameUrl, config, explicitTabUrl) {
+    const tabUrl = (sender && sender.tab && sender.tab.url) || explicitTabUrl;
     if (!tabUrl || !C.isUrlAllowed(tabUrl, config.whitelist)) {
       return { ok: false, error: '当前站点不在白名单中，已拒绝操作' };
     }
@@ -285,7 +285,8 @@ importScripts('config.js');
           case 'GET_CODE':
           case 'TEST_SOURCE': {
             const config = await getConfig();
-            const check = verifyAllowed(sender, msg.frameUrl, config);
+            const check = verifyAllowed(sender, msg.frameUrl, config,
+              msg.type === 'TEST_SOURCE' ? msg.tabUrl : '');
             if (!check.ok) {
               await log('warn', check.error, check.tabUrl || msg.frameUrl || '');
               sendResponse(check);
