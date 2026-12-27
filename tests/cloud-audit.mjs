@@ -268,7 +268,7 @@ await checkAsync('后台：重定向到未授权域名必须拒绝', async () =>
 });
 
 // ---------- 4. mock DOM：content.js 闸门与填入 ----------
-function setupContent(config, url, isTop = true) {
+function setupContent(config, url, isTop = true, hasCaptchaImage = false, inputAttrs = null) {
   const listeners = [];
   const storageListeners = [];
   let observers = 0;
@@ -302,7 +302,15 @@ function setupContent(config, url, isTop = true) {
     get() { return this._value; },
     set(v) { this._value = v; }
   });
-  const input = new FakeElement({ autocomplete: 'one-time-code', name: 'smsCode' });
+  const input = new FakeElement(inputAttrs || { autocomplete: 'one-time-code', name: 'smsCode' });
+  if (hasCaptchaImage) {
+    input.closest = () => ({
+      querySelectorAll: (sel) => sel === 'img' ? [{
+        className: 'captcha-img', id: '', getAttribute: () => '',
+        getBoundingClientRect: () => ({ width: 100, height: 40 })
+      }] : []
+    });
+  }
   const emptyScope = { querySelectorAll: () => [], querySelector: () => null };
   const document = {
     documentElement: emptyScope, body: emptyScope,
@@ -371,6 +379,14 @@ await checkAsync('内容脚本：保存配置后已打开页面热生效（无�
   for (const fn of env.storageListeners) fn({ [C.STORAGE_KEYS.CONFIG]: { newValue: newCfg } });
   await new Promise((r) => setTimeout(r, 30));
   assert(env.listeners.length === 1, '配置热更新后未注册监听');
+});
+await checkAsync('内容脚本：name=captcha 且配套图片验证码时应能识别并填入', async () => {
+  const cfg = C.mergeConfig({ whitelist: ['https://tlsy17.ivemaf.com/*'], behavior: { trigger: 'manual' } });
+  const env = setupContent(cfg, 'https://tlsy17.ivemaf.com/player/login', true, true,
+    { name: 'captcha', placeholder: '验证码', type: 'text' });
+  await new Promise((r) => setTimeout(r, 30));
+  const resp = await new Promise((resolve) => env.listeners[0]({ type: 'FILL_TRIGGER' }, {}, resolve));
+  assert(resp.ok && env.input.value === '246810', '真实登录页图形验证码输入框未被识别：' + JSON.stringify(resp));
 });
 
 // ---------- 汇总 ----------
