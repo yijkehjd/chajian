@@ -174,6 +174,7 @@
     $('iframeEnabled').checked = !!cfg.iframe.enabled;
     $('iframeAllowPattern').value = cfg.iframe.allowPattern || '';
     $('ocrEnabled').checked = !!cfg.optionalOcr.enabled;
+    $('ocrAdapter').value = cfg.optionalOcr.adapter || 'local-digit-template';
     $('ocrImageSelector').value = cfg.optionalOcr.imageSelector || '';
     renderSourceFields();
     renderBehaviorFields();
@@ -236,27 +237,16 @@
     return cfg;
   }
 
-  /** 仅对当前配置涉及的域名按需申请 host 权限，不做全站授权 */
+  /**
+   * 仅对当前取码接口域名按需申请 host 权限。
+   * 白名单站点由 tabs 权限与内容脚本处理，无需额外授权，也避免通配符 origin 报错。
+   */
   async function requestOrigins(cfg) {
-    const origins = [];
-    const add = (pattern) => {
-      if (pattern && !origins.includes(pattern)) origins.push(pattern);
-    };
-    for (const pattern of cfg.whitelist) {
-      const m = /^(\*|https?):\/\/([^/]+)/.exec(pattern);
-      if (m && m[2] !== '*') add((m[1] === '*' ? 'https' : m[1]) + '://' + m[2] + '/*');
-    }
-    if (cfg.source.mode === 'http' || cfg.source.mode === 'webhook') {
-      const origin = C.getOrigin(cfg.source[cfg.source.mode].url);
-      if (origin) add(origin + '/*');
-    }
-    if (cfg.iframe.allowPattern) {
-      const m = /^(\*|https?):\/\/([^/]+)/.exec(cfg.iframe.allowPattern);
-      if (m && m[2] !== '*') add((m[1] === '*' ? 'https' : m[1]) + '://' + m[2] + '/*');
-    }
-    if (!origins.length || !chrome.permissions || !chrome.permissions.request) return true;
+    if (cfg.source.mode !== 'http' && cfg.source.mode !== 'webhook') return true;
+    const origin = C.getOrigin(cfg.source[cfg.source.mode].url);
+    if (!origin || !chrome.permissions || !chrome.permissions.request) return true;
     try {
-      return await chrome.permissions.request({ origins });
+      return await chrome.permissions.request({ origins: [origin + '/*'] });
     } catch (e) {
       return false;
     }
