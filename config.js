@@ -122,7 +122,7 @@
 
   /**
    * 规范化用户输入的白名单 pattern。
-   * 拒绝 <all_urls> 与 *://*/* 等全站通配，防止误授权全部网站。
+   * 拒绝 <all_urls> 与全站通配符，防止误授权全部网站。
    */
   function normalizePattern(input) {
     let pattern = String(input || '').trim();
