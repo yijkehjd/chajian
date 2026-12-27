@@ -135,10 +135,20 @@
     }
   }
 
+  function headersToText(headers) {
+    const obj = {};
+    if (Array.isArray(headers)) {
+      for (const item of headers) if (item && item.name) obj[item.name] = item.value;
+    } else if (headers && typeof headers === 'object') {
+      Object.assign(obj, headers);
+    }
+    return Object.keys(obj).length ? JSON.stringify(obj, null, 2) : '';
+  }
+
   function fillSource(prefix, src) {
     $(prefix + 'Url').value = src.url || '';
     $(prefix + 'Method').value = src.method || 'GET';
-    $(prefix + 'Headers').value = JSON.stringify(src.headers || {}, null, 2) === '{}' ? '' : JSON.stringify(src.headers || {}, null, 2);
+    $(prefix + 'Headers').value = headersToText(src.headers);
     $(prefix + 'BodyTemplate').value = src.bodyTemplate || '';
     $(prefix + 'CodePath').value = src.codePath || 'code';
     $(prefix + 'Timeout').value = src.timeoutMs || 8000;
@@ -324,7 +334,7 @@
       banner('请先将当前站点加入白名单后再测试取码', 'warn');
       return;
     }
-    const res = await send({ type: 'TEST_SOURCE', forceRefresh: true, frameUrl: state.tab.url });
+    const res = await send({ type: 'TEST_SOURCE', forceRefresh: true, frameUrl: state.tab.url, tabUrl: state.tab.url });
     if (res.ok) {
       banner('测试取码成功：已获取 ' + res.code.length + ' 位验证码（来源 ' + res.source + '，已缓存供填入复用）', 'success');
     } else {
