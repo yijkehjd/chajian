@@ -42,7 +42,7 @@
 ├── tools/generate_icons.py   # 纯标准库图标生成器（可复现图标）
 ├── tests/validate.mjs        # 清单 / 语法 / 工具函数校验脚本
 ├── tests/cloud-audit.mjs     # 模拟 Chrome MV3 的行为级测试
-├── .github/workflows/validate.yml # 云端 CI 自动校验
+├── server/                   # 可选：自有系统验证码签发与查询 HTTP 服务（Node.js）
 └── README.md
 ```
 
@@ -85,6 +85,8 @@
 - 字段路径填 `code`（留空则自动查找 `code` / `otp` / `sms_code` / `vcode` / `verifyCode` 等常见字段）
 - 若接口需要自有服务令牌，可在「自定义请求头」填写 JSON，例如 `{"X-Api-Key": "your-own-token"}`（**不要填写 Cookie**）
 - 点击「测试获取（不填入）」接口连通性；点击「立即填入」完成填入
+
+如果你还没有后端取码接口，可直接用仓库自带的 `server/otp-server.mjs`（自有系统签发图片验证码并同步保存答案），详见 `server/README.md`。
 
 POST 示例（请求体模板支持 `{{url}}` `{{origin}}` `{{title}}` `{{pathname}}` 占位符）：
 
