@@ -89,6 +89,10 @@ importScripts('config.js');
       if (!resp.ok) {
         return { ok: false, error: '接口返回 HTTP ' + resp.status + ' ' + (resp.statusText || '') };
       }
+      // 防止重定向跳转到未授权域名，避免自定义授权头被发送到第三方
+      if (resp.url && C.getOrigin(resp.url) !== C.getOrigin(src.url)) {
+        return { ok: false, error: '接口重定向到未授权域名，已拒绝响应' };
+      }
       const text = await resp.text();
       let payload;
       try { payload = JSON.parse(text); }
@@ -125,7 +129,8 @@ importScripts('config.js');
     }
 
     const src = mode === 'webhook' ? config.source.webhook : config.source.http;
-    const cacheKey = mode + '|' + src.url + '|' + (src.codePath || '');
+    const siteOrigin = (site && site.origin) || '';
+    const cacheKey = mode + '|' + src.url + '|' + (src.codePath || '') + '|' + siteOrigin;
     const ttl = C.clampNumber(src.cacheTtlMs, 0, C.LIMITS.MAX_CACHE_TTL_MS, 60000);
     const cacheData = await chrome.storage.local.get(C.STORAGE_KEYS.CACHE);
     const store = cacheData[C.STORAGE_KEYS.CACHE] || {};
@@ -201,23 +206,18 @@ importScripts('config.js');
     if (current && current.token === token) fillLocks.delete(tabId);
   }
 
-  /** 收集配置与来源 URL 中需要按需授权的 origin */
+  /**
+   * 只收集实际发起 fetch 的验证码接口 origin。
+   * 白名单站点由 tabs 权限与内容脚本处理，无需额外 host 权限；
+   * 避免把 *.example.com 等通配符误当作 Chrome 合法 origin 申请。
+   */
   function collectRequiredOrigins(config) {
-    const origins = new Set();
-    for (const pattern of config.whitelist) {
-      const m = /^(\*|https?):\/\/([^/]+)/.exec(pattern);
-      if (m && m[2] !== '*') origins.add((m[1] === '*' ? 'https' : m[1]) + '://' + m[2]);
-    }
     if (config.source.mode === 'http' || config.source.mode === 'webhook') {
       const src = config.source.mode === 'webhook' ? config.source.webhook : config.source.http;
       const origin = C.getOrigin(src.url);
-      if (origin) origins.add(origin);
+      return origin ? [origin] : [];
     }
-    if (config.iframe.allowPattern) {
-      const m = /^(\*|https?):\/\/([^/]+)/.exec(config.iframe.allowPattern);
-      if (m && m[2] !== '*') origins.add((m[1] === '*' ? 'https' : m[1]) + '://' + m[2]);
-    }
-    return Array.from(origins);
+    return [];
   }
 
   chrome.runtime.onInstalled.addListener(async (details) => {
