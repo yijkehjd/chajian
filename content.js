@@ -15,6 +15,7 @@
   let allowed = false;
   let observer = null;
   let observerTimer = null;
+  let messageBound = false;
   const filled = new WeakSet();
   const failedAttempts = new WeakMap();
 
@@ -38,32 +39,12 @@
     send({ type: 'REPORT_LOG', level, message, site: location.href }).catch(() => {});
   }
 
-  async function init() {
-    let data;
-    try {
-      data = await chrome.storage.local.get(C.STORAGE_KEYS.CONFIG);
-    } catch (e) {
-      return; // 扩展上下文已销毁
-    }
-    config = C.mergeConfig(data[C.STORAGE_KEYS.CONFIG]);
-
-    // ===== 第一道白名单闸门：非白名单页面不注册任何监听、不修改 DOM、不请求验证码 =====
-    if (!C.isUrlAllowed(location.href, config.whitelist)) return;
-    if (!IS_TOP) {
-      if (!config.iframe.enabled) return;
-      if (config.iframe.allowPattern) {
-        const compiled = C.parseMatchPattern(config.iframe.allowPattern);
-        if (!compiled.ok || !compiled.regex.test(location.href)) return;
-      } else if (!C.isUrlAllowed(location.href, config.whitelist)) {
-        return;
-      }
-      const topCheck = await send({ type: 'CHECK_FRAME_ALLOWED', frameUrl: location.href });
-      if (!topCheck.ok) return;
-    }
-    allowed = true;
-
+  /** 只允许绑定一次业务消息监听；非白名单页面不会走到这里 */
+  function bindMessageListener() {
+    if (messageBound) return;
+    messageBound = true;
     chrome.runtime.onMessage.addListener((msg, sender, respond) => {
-      if (!msg) return false;
+      if (!allowed || !msg) return false;
       if (msg.type === 'FILL_TRIGGER') {
         fillFlow({ forceRefresh: !!msg.forceRefresh, claimLock: !!msg.claimLock }).then(respond);
         return true;
@@ -74,10 +55,59 @@
       }
       return false;
     });
+  }
 
-    if (config.behavior.autoFill && config.behavior.trigger === 'auto') {
-      startAutoWatch();
+  function stopAutoWatch() {
+    if (observerTimer) { clearTimeout(observerTimer); observerTimer = null; }
+    if (observer) { observer.disconnect(); observer = null; }
+  }
+
+  async function applyConfig() {
+    let data;
+    try {
+      data = await chrome.storage.local.get(C.STORAGE_KEYS.CONFIG);
+    } catch (e) {
+      return; // 扩展上下文已销毁
     }
+    const nextConfig = C.mergeConfig(data[C.STORAGE_KEYS.CONFIG]);
+
+    // ===== 第一道白名单闸门：非白名单页面不注册业务监听、不修改 DOM、不请求验证码 =====
+    let nextAllowed = C.isUrlAllowed(location.href, nextConfig.whitelist);
+    if (nextAllowed && !IS_TOP) {
+      if (!nextConfig.iframe.enabled) {
+        nextAllowed = false;
+      } else if (nextConfig.iframe.allowPattern) {
+        const compiled = C.parseMatchPattern(nextConfig.iframe.allowPattern);
+        nextAllowed = !!(compiled.ok && compiled.regex.test(location.href));
+      } else if (!C.isUrlAllowed(location.href, nextConfig.whitelist)) {
+        nextAllowed = false;
+      }
+      if (nextAllowed) {
+        const topCheck = await send({ type: 'CHECK_FRAME_ALLOWED', frameUrl: location.href });
+        nextAllowed = !!topCheck.ok;
+      }
+    }
+    config = nextConfig;
+    allowed = nextAllowed;
+    if (!allowed) {
+      stopAutoWatch();
+      return;
+    }
+    bindMessageListener();
+    if (config.behavior.autoFill && config.behavior.trigger === 'auto') startAutoWatch();
+    else stopAutoWatch();
+  }
+
+  function init() {
+    // 仅监听扩展内部配置变更，不触碰页面 DOM、不发起验证码请求
+    if (chrome.storage && chrome.storage.onChanged && chrome.storage.onChanged.addListener) {
+      chrome.storage.onChanged.addListener((changes, area) => {
+        if (changes && changes[C.STORAGE_KEYS.CONFIG] && (!area || area === 'local')) {
+          applyConfig();
+        }
+      });
+    }
+    applyConfig();
   }
 
   function isVisible(el) {
@@ -208,7 +238,6 @@
     el.dispatchEvent(new KeyboardEvent('keyup', {
       bubbles: true, composed: true, key: lastChar, code: 'Digit' + (/^\d$/.test(lastChar) ? lastChar : '0')
     }));
-    el.setAttribute('data-otp-autofill', '1');
     filled.add(el);
     if (!config.behavior.autoFocus) el.blur();
   }
@@ -282,11 +311,12 @@
   }
 
   function startAutoWatch() {
+    stopAutoWatch();
     const schedule = () => {
       if (observerTimer) clearTimeout(observerTimer);
       observerTimer = setTimeout(() => {
         const candidate = findBestCandidate();
-        if (!candidate || candidate.el.hasAttribute('data-otp-autofill') || filled.has(candidate.el)) return;
+        if (!candidate || filled.has(candidate.el)) return;
         const previous = failedAttempts.get(candidate.el);
         if (previous && Date.now() - previous.ts < 30000) return; // 失败冷却，避免刷屏
         fillFlow({ claimLock: true }).then((res) => {
@@ -312,7 +342,7 @@
     let scope = img.parentElement;
     for (let level = 0; level < 3 && scope; level++) {
       const inputs = Array.from(scope.querySelectorAll('input')).filter(isOtpInput);
-      const near = inputs.find((el) => !el.hasAttribute('data-otp-autofill')) || inputs[0];
+      const near = inputs.find((el) => !filled.has(el)) || inputs[0];
       if (near) return near;
       scope = scope.parentElement;
     }
