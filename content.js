@@ -166,12 +166,14 @@
     const labelText = findLabelText(el);
     const identity = name + ' ' + id;
     const context = identity + ' ' + placeholder + ' ' + labelText;
+    const isCaptchaField = /captcha|验证码|校验码/i.test(context);
+    const isSmsField = /(otp|sms|短信|动态码|一次性)/i.test(context);
 
     let score = 0;
     const reasons = [];
     if (autocomplete === 'one-time-code') { score += 70; reasons.push('autocomplete=one-time-code'); }
     if (/验证码|校验码|动态码|短信码|一次性密码/i.test(placeholder)) { score += 45; reasons.push('placeholder 特征'); }
-    if (/(otp|sms_?code|verify_?code|verification_?code|vcode|check_?code|auth_?code|dynamic_?code)/i.test(identity)) {
+    if (/(otp|sms_?code|verify_?code|verification_?code|vcode|captcha|check_?code|auth_?code|dynamic_?code)/i.test(identity)) {
       score += 40; reasons.push('name/id 强特征');
     } else if (/(^|[^a-z])code([^a-z]|$)/i.test(identity)) {
       score += 15; reasons.push('name/id 通用 code');
@@ -190,7 +192,14 @@
     if (Number.isFinite(max) && max >= 4 && max <= 8) { score += 20; reasons.push('maxlength=' + max); }
     if (el.type === 'tel') { score += 10; reasons.push('type=tel'); }
     if (/短信|sms/i.test(context)) { score += 15; reasons.push('短信场景'); }
-    if (looksLikeImageCaptcha(el)) { score -= 60; reasons.push('疑似图形验证码（降权）'); }
+    if (looksLikeImageCaptcha(el)) {
+      // 明确是配套图形验证码的输入框不应被误降权；仅短信/文本验证码框与图形码同表单时才降权
+      if (isCaptchaField && !isSmsField) {
+        score += 10; reasons.push('配套图形验证码输入框');
+      } else {
+        score -= 60; reasons.push('疑似图形验证码（降权）');
+      }
+    }
     return { score, reasons: reasons.slice(0, 4) };
   }
 
