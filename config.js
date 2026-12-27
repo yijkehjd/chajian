@@ -260,7 +260,7 @@
   const COMMON_CODE_KEYS = Object.freeze([
     'code', 'otp', 'smsCode', 'sms_code', 'vcode', 'verifyCode',
     'verify_code', 'verificationCode', 'verification_code',
-    'captcha', 'checkCode', 'authCode', 'token'
+    'captcha', 'checkCode', 'authCode'
   ]);
 
   /** 从 JSON 或纯文本响应中提取验证码；codePath 优先，其次递归查找常见字段 */
