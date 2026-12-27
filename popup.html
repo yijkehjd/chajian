@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>授权站点验证码自动填入</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="hd">
+    <div class="brand">
+      <img src="icons/icon48.png" alt="图标" width="34" height="34">
+      <div>
+        <h1>验证码自动填入</h1>
+        <p>仅限自有 / 已授权站点</p>
+      </div>
+    </div>
+    <span id="siteStatus" class="pill">检测中…</span>
+  </header>
+
+  <div id="banner" class="banner hidden" role="status"></div>
+
+  <main>
+    <section class="card">
+      <h2>1. 站点白名单 <span id="wlCount" class="count">0</span></h2>
+      <p class="hint">仅白名单站点会启用填入；拒绝全站通配符。格式：<code>https://your-domain.com/*</code></p>
+      <ul id="whitelist" class="list"></ul>
+      <div class="row">
+        <input id="patternInput" type="text" placeholder="https://your-domain.com/*">
+        <button id="addPattern" type="button">添加</button>
+      </div>
+      <div class="row">
+        <button id="addCurrent" type="button" class="ghost">添加当前站点</button>
+        <span id="currentSite" class="muted"></span>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>2. 验证码来源</h2>
+      <label for="sourceMode">来源方式</label>
+      <select id="sourceMode">
+        <option value="http">自定义 HTTP 接口</option>
+        <option value="webhook">邮箱 / 短信转发 Webhook</option>
+        <option value="manual">手动输入</option>
+      </select>
+
+      <div id="httpFields">
+        <label for="httpUrl">接口地址</label>
+        <input id="httpUrl" type="text" placeholder="https://your-domain.com/api/otp">
+        <div class="row2">
+          <div>
+            <label for="httpMethod">请求方法</label>
+            <select id="httpMethod">
+              <option value="GET">GET</option>
+              <option value="POST">POST</option>
+            </select>
+          </div>
+          <div>
+            <label for="httpCodePath">验证码字段路径</label>
+            <input id="httpCodePath" type="text" value="code" placeholder="code 或 data.code">
+          </div>
+        </div>
+        <label for="httpHeaders">自定义请求头（JSON 对象，禁止 Cookie）</label>
+        <textarea id="httpHeaders" rows="2" placeholder='{"X-Api-Key":"your-own-token"}'></textarea>
+        <div id="httpBodyWrap" class="hidden">
+          <label for="httpBodyTemplate">POST 请求体模板（支持 {{url}} {{origin}} {{title}} {{pathname}}）</label>
+          <textarea id="httpBodyTemplate" rows="2" placeholder='{"site":"{{origin}}"}'></textarea>
+        </div>
+        <div class="row4">
+          <div><label for="httpTimeout">超时 ms</label><input id="httpTimeout" type="number" value="8000"></div>
+          <div><label for="httpRetries">重试</label><input id="httpRetries" type="number" value="1"></div>
+          <div><label for="httpRetryDelay">间隔 ms</label><input id="httpRetryDelay" type="number" value="800"></div>
+          <div><label for="httpCacheTtl">缓存 ms</label><input id="httpCacheTtl" type="number" value="60000"></div>
+        </div>
+      </div>
+
+      <div id="webhookFields" class="hidden">
+        <label for="webhookUrl">转发 Webhook 地址（返回 JSON 中的验证码字段）</label>
+        <input id="webhookUrl" type="text" placeholder="https://your-domain.com/api/forwarded-code">
+        <div class="row2">
+          <div>
+            <label for="webhookMethod">请求方法</label>
+            <select id="webhookMethod">
+              <option value="GET">GET</option>
+              <option value="POST">POST</option>
+            </select>
+          </div>
+          <div>
+            <label for="webhookCodePath">验证码字段路径</label>
+            <input id="webhookCodePath" type="text" value="code" placeholder="code 或 data.code">
+          </div>
+        </div>
+        <label for="webhookHeaders">自定义请求头（JSON 对象，禁止 Cookie）</label>
+        <textarea id="webhookHeaders" rows="2" placeholder='{}'></textarea>
+        <div id="webhookBodyWrap" class="hidden">
+          <label for="webhookBodyTemplate">POST 请求体模板</label>
+          <textarea id="webhookBodyTemplate" rows="2" placeholder='{"site":"{{origin}}"}'></textarea>
+        </div>
+        <div class="row4">
+          <div><label for="webhookTimeout">超时 ms</label><input id="webhookTimeout" type="number" value="8000"></div>
+          <div><label for="webhookRetries">重试</label><input id="webhookRetries" type="number" value="1"></div>
+          <div><label for="webhookRetryDelay">间隔 ms</label><input id="webhookRetryDelay" type="number" value="800"></div>
+          <div><label for="webhookCacheTtl">缓存 ms</label><input id="webhookCacheTtl" type="number" value="60000"></div>
+        </div>
+      </div>
+
+      <div id="manualFields" class="hidden">
+        <label for="manualCode">手动验证码（仅保存在本机扩展存储，不上传）</label>
+        <input id="manualCode" type="text" placeholder="输入验证码后点击立即填入">
+      </div>
+
+      <button id="testSource" type="button" class="ghost">测试获取（不填入）</button>
+    </section>
+
+    <section class="card">
+      <h2>3. 输入框与行为</h2>
+      <div class="check">
+        <input id="manualSelectorEnabled" type="checkbox">
+        <label for="manualSelectorEnabled">手动指定验证码输入框 CSS 选择器</label>
+      </div>
+      <input id="manualSelector" type="text" placeholder='input[name="smsCode"]'>
+
+      <div class="grid2">
+        <div class="check"><input id="autoFill" type="checkbox" checked><label for="autoFill">自动填入</label></div>
+        <div class="check"><input id="autoFocus" type="checkbox" checked><label for="autoFocus">自动聚焦</label></div>
+        <div class="check"><input id="autoSubmit" type="checkbox"><label for="autoSubmit">填入后自动提交</label></div>
+        <div class="check"><input id="notify" type="checkbox" checked><label for="notify">显示通知（角标）</label></div>
+      </div>
+      <input id="submitSelector" type="text" class="hidden" placeholder="提交按钮 CSS 选择器（可选）">
+
+      <label>触发方式</label>
+      <div class="segmented">
+        <label><input type="radio" name="trigger" value="manual" checked> 手动点击按钮</label>
+        <label><input type="radio" name="trigger" value="auto"> 出现输入框自动触发</label>
+      </div>
+
+      <div class="subbox">
+        <div class="check">
+          <input id="iframeEnabled" type="checkbox" checked>
+          <label for="iframeEnabled">允许 iframe（顶层 + 子框架双重校验）</label>
+        </div>
+        <input id="iframeAllowPattern" type="text" placeholder="子框架 URL 规则（可选，如 https://sso.your-domain.com/*）">
+      </div>
+    </section>
+
+    <section class="card optional">
+      <h2>4. 可选增强 <span class="tag">默认关闭</span></h2>
+      <div class="check">
+        <input id="ocrEnabled" type="checkbox">
+        <label for="ocrEnabled">本地简单图形验证码 OCR</label>
+      </div>
+      <div id="ocrFields" class="hidden">
+        <label for="ocrAdapter">识别适配层（可替换）</label>
+        <select id="ocrAdapter"></select>
+        <label for="ocrImageSelector">验证码图片 CSS 选择器（留空自动探测）</label>
+        <input id="ocrImageSelector" type="text" placeholder="img.captcha-img">
+        <p class="hint">仅适用于清晰纯数字的简单图形验证码；不绕过滑块、点选、行为验证、reCAPTCHA / Turnstile。</p>
+      </div>
+    </section>
+
+    <div class="actions">
+      <button id="saveConfig" type="button" class="primary">保存并授权</button>
+      <button id="fillNow" type="button" class="primary">立即填入</button>
+      <button id="refreshFill" type="button" class="ghost">重新取码并填入</button>
+      <button id="ocrFill" type="button" class="ghost hidden">OCR 识别并填入</button>
+    </div>
+
+    <section class="card">
+      <h2>最近日志 <button id="clearLogs" type="button" class="link">清空</button></h2>
+      <div id="logs" class="logs"></div>
+    </section>
+  </main>
+
+  <footer>仅用于自有账号 / 授权内部业务 · 不采集用户密码与 Cookie</footer>
+  <script src="config.js"></script>
+  <script src="ocr-adapter.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
